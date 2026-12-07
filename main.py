@@ -54,6 +54,9 @@ DD_GUARD = 0.03      # sell everything + pause entries if equity falls this far
 GUARD_PAUSE = 24     # steps (6 hours) entries stay paused after a guard exit
 ENTRY_STOP_STEP = 282  # no new entries at/after this step of a 288-step window
 EXIT_STOP_STEP = 286   # no exits at/after this step (the end sale handles it)
+LATE_STEP = 240        # past this step an entry must clear a stronger trend:
+LATE_GAP_MULT = 2.0    # a late fill has few steps left to work and always
+                       # pays the end-sale fee, so weak late trends are skipped
 
 
 class Bot:
@@ -187,6 +190,8 @@ class Bot:
                              for i in range(len(hist) - ATR_N, len(hist)))
                          / ATR_N)
                 need = max(need, GAP_ATR_K * noise)
+            if self.step >= LATE_STEP:
+                need = max(need, LATE_GAP_MULT * BUY_GAP)
             if gap > need:
                 spend = (equity * BUY_PCT) // 100
                 if spend > 0 and spend <= self.btc - self._pending_buy_spend():

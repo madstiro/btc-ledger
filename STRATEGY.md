@@ -11,10 +11,12 @@ clear slow uptrend: the fast EMA (span 8) of the log close sits above the
 slow EMA (span 72, i.e. 18 hours) by more than a threshold. The threshold is
 the larger of a fixed 0.3% floor and half the recent noise — the mean
 absolute 15-minute log return over the last 12 candles — so the bot does
-not chase EMA crossings that are just noise. One entry per asset; no
-pyramiding. Entries stop after step 282 of the 288-step window: an order
-decided on the last step never fills, and a late fill is sold again at the
-end for a second fee.
+not chase EMA crossings that are just noise. Past step 240 the threshold
+doubles: a late fill has few steps left to work and always pays the
+end-sale fee, so only a strong late trend is worth entering. One entry per
+asset; no pyramiding. Entries stop after step 282 of the 288-step window:
+an order decided on the last step never fills, and a late fill is sold
+again at the end for a second fee.
 
 **Exit (sell 100%).** Sell the whole position when any of these fires:
 
@@ -89,3 +91,4 @@ cost a little on the practice window and buy robustness everywhere else.
 | `TRAIL_PCT` | 0.05 | sell when close trails 5% below entry peak |
 | `DD_GUARD` / `GUARD_PAUSE` | 0.03 / 24 | sell all + pause entries 6h on 3% drawdown |
 | `ENTRY_STOP_STEP` / `EXIT_STOP_STEP` | 282 / 286 | stop entries / exits near the window end |
+| `LATE_STEP` / `LATE_GAP_MULT` | 240 / 2.0 | past step 240, entries need twice the gap |
