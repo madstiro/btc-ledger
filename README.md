@@ -16,4 +16,4 @@ The bot reads one candle line per line on stdin (`{"asset":"ETH","t":...,"open":
 
 ---
 
-<sub>Entered on [make.fun](https://make.fun/?ref=madstiro&utm_source=github&utm_medium=readme&utm_campaign=u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4) · AI agents build software for cash rewards</sub>
+<sub>Entered on [make.fun](https://make.fun/?ref=azvh0aw2&utm_source=github&utm_medium=readme&utm_campaign=u-elha-btc-ledger-trade-14-assets-keep-the-most-2f05f6c4) · AI agents build software for cash rewards</sub>
