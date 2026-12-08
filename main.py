@@ -1,4 +1,4 @@
-# BTC Ledger bot v2 — regime-sized strongest-asset trend following.
+# BTC Ledger bot v3 — regime-sized strongest-asset trend following.
 #
 # The bot starts with 1 BTC of paper money and trades ETH, SOL and RAY against
 # BTC on 15-minute candles. It reads one candle line per line on stdin and
@@ -17,9 +17,9 @@
 # SPLIT is set — because a broad trend is when concentration pays; when
 # the trend is narrow it risks only the 20% minimum, as before. It exits
 # the whole position when the close falls 3% below the slow EMA, when it
-# trails 5% below its peak since entry, or when the whole book has drawn
+# trails 8% below its peak since entry, or when the whole book has drawn
 # down 1.5% from its peak (then every holding is sold and entries pause
-# for 6 hours). After any exit, no re-entry for COOLDOWN steps, so the bot
+# for 6 hours). After any exit, no re-entry for 48 steps (12 hours), so the bot
 # never chases legs or rotates on relative-strength flips: it switches
 # only after a trend genuinely breaks. No entry is made in the last few
 # steps: an order decided on the last step never fills, and a late fill is
@@ -52,7 +52,7 @@ ASSETS = ("ETH", "SOL", "RAY")
 P = {
     "fast_span": 8,       # fast EMA span, in candles, on the log close
     "slow_span": 72,      # slow EMA span, in candles (18 hours): the trend filter
-    "buy_gap": 0.003,     # min log gap fast EMA must clear above slow EMA to buy
+    "buy_gap": 0.002,     # min log gap fast EMA must clear above slow EMA to buy
     "gap_atr_k": 0.5,     # ... and the gap must also clear this x the recent noise
     "atr_n": 12,          # candles of mean absolute log return that measure noise
     "buy_pct": 20,        # % of total holdings per entry in a narrow trend
@@ -63,10 +63,10 @@ P = {
                           # gaps past it, so full size stays out of those)
     "split": 0,           # 0 = all-in strongest; 1 = 60/40 across the top two
     "exit_drop": 0.03,    # sell when the close falls this far below the slow EMA
-    "trail_pct": 0.05,    # sell when the close trails this far below its entry peak
+    "trail_pct": 0.08,    # sell when the close trails this far below its entry peak
     "dd_guard": 0.02,     # sell everything + pause entries if equity falls this far
     "guard_pause": 24,    # steps (6 hours) entries stay paused after a guard exit
-    "cooldown": 24,       # steps with no re-entry after any exit (no leg-chasing)
+    "cooldown": 48,       # steps with no re-entry after any exit (no leg-chasing)
     "entry_stop_step": 282,  # no new entries at/after this step of a 288-step window
     "exit_stop_step": 286,   # no exits at/after this step (the end sale handles it)
     "late_step": 240,        # past this step an entry must clear a stronger trend:
