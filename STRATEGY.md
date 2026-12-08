@@ -1,69 +1,98 @@
-# Strategy: slow-trend following with a hard drawdown guard
+# Strategy: regime-sized strongest-asset trend following
 
 ## What the bot does
 
 The bot trades ETH, SOL and RAY against BTC on 15-minute candles, starting
 from 1 BTC of paper money. It answers every candle line with `hold`, `buy`
-or `sell`, deciding per asset from that asset's own ratio history.
+or `sell`, deciding per asset from that asset's own ratio history — and,
+for entries, from the whole book's breadth.
 
-**Entry (20% of total holdings).** Buy when the asset/BTC ratio is in a
-clear slow uptrend: the fast EMA (span 8) of the log close sits above the
-slow EMA (span 72, i.e. 18 hours) by more than a threshold. The threshold is
-the larger of a fixed 0.3% floor and half the recent noise — the mean
-absolute 15-minute log return over the last 12 candles — so the bot does
-not chase EMA crossings that are just noise. Past step 240 the threshold
-doubles: a late fill has few steps left to work and always pays the
-end-sale fee, so only a strong late trend is worth entering. One entry per
-asset; no pyramiding. Entries stop after step 282 of the 288-step window:
-an order decided on the last step never fills, and a late fill is sold
-again at the end for a second fee.
+**Trend filter.** Per asset, the fast EMA (span 8) of the log close against
+the slow EMA (span 72, i.e. 18 hours). A gap above zero means the asset is
+in a slow uptrend against BTC.
+
+**Entry — only the strongest asset.** The bot holds at most one trend at a
+time and always takes the strongest: it enters only the asset whose
+fast-minus-slow EMA gap is the largest, when that gap clears both a fixed
+0.3% floor and half the recent noise (the mean absolute 15-minute log
+return over the last 12 candles), so it does not chase crossings that are
+just noise. Past step 240 the threshold doubles: a late fill has few steps
+left to work and always pays the end-sale fee, so only a strong late trend
+is worth entering. Entries stop after step 282 of the 288-step window.
+
+**Sizing — conditional on breadth.** Size depends on whether the uptrend
+is broad: all three assets' EMA gaps above the 0.3% floor at the same
+time. When the trend is broad, the bot commits fully — 100% of total
+holdings in the strongest asset — because a broad alt/BTC uptrend is when
+concentration pays. When the trend is narrow, it risks only the 20%
+minimum. A live position is topped up to its broad-regime target once
+breadth confirms the trend: an early 20% nibble in the strongest asset
+can be scaled to 100% when the other two assets join it. No pyramiding
+beyond the target, and no adding to a position that is no longer the
+strongest.
 
 **Exit (sell 100%).** Sell the whole position when any of these fires:
 
 - the close falls 3% below the slow EMA (the trend has broken);
 - the close trails 5% below its highest close since entry;
-- the whole book has drawn down 3% from its equity peak (the guard).
+- the whole book has drawn down 2% from its equity peak (the guard).
 
 **Drawdown guard.** The bot mirrors its own ledger exactly (BTC balance,
 quantities, pending orders, latest closes), so it knows its true total
-holdings and equity at every line. If equity falls 3% below its peak, it
+holdings and equity at every line. If equity falls 2% below its peak, it
 sells every holding during that step and pauses new entries for 24 steps
 (6 hours). The peak is re-based only after the trigger step, so all three
 assets see the trigger.
 
-**Sizing.** Every buy is 20% of total holdings — the minimum trade size.
-Three assets at 20% means at most 60% invested, 40% in BTC. That is
-deliberate: the score is final BTC times (1 − worst drawdown), so a shallow
-drawdown is worth as much as a bigger final balance, and small positions
-are what keep the drawdown shallow when the window turns against the bot.
+**No rotation, no leg-chasing.** After any exit the bot waits 24 steps
+(6 hours) before any re-entry, and it never exits one asset just because
+another one's gap grew larger: a switch happens only after a trend
+genuinely breaks (trend exit, trailing stop, or guard). Measured
+alternatives that chase legs — trailing-leader rotation, greedy causal
+legs — scored 0.58–0.98 on the same replay engine and are not used.
+
+**Sizing.** Every buy is sized off true total holdings from the ledger
+mirror, capped by the BTC actually available, so no buy is ever rejected
+for insufficient funds.
 
 ## Why this shape
 
 The practice window (1–4 Dec 2026) is a steady alt/BTC uptrend: alt/BTC
 ratios rose 7–10% while BTC fell 11% in USD. On it, buy-and-hold scores
 ~1.05–1.07 and the naive one-candle momentum baseline scores 0.62 (440
-trades, 0.23 BTC of fees — churn kills it). This bot scores 1.033 on the
-practice window with 3 trades: it gives up a little upside versus
-buy-and-hold, and in exchange it exits when the trend breaks.
+trades, 0.23 BTC of fees — churn kills it). Version 1 of this bot (20% in
+each of the three assets, no breadth rule) scored 1.033 on practice with
+3 trades. Version 2 scores **1.051 on practice** (final 1.070 BTC,
+drawdown 1.80%, 2 trades: a 20% entry in ETH at step 14, topped up to
+~100% at step 233 once breadth turned broad).
 
-The check that matters is the unseen final window. Three stress tests,
+The check that matters is the unseen final window. Four stress windows,
 all run on the same replay engine as the kit's grader:
 
-| Window | This bot | Buy-and-hold (33% each) | Momentum baseline |
+| Window | v2 (this bot) | v1 | Buy-and-hold (33% each) |
 | --- | --- | --- | --- |
-| Practice (uptrend) | **1.033**, final 1.049, DD 1.5% | 1.054 | 0.621 |
-| Time-reversed (downtrend) | **0.977**, final 0.990, DD 1.3% | 0.822 | — |
-| Block-shuffled (whipsaw) | **0.79–0.84** worst case | 0.89–0.90 | — |
-| First / second half | 0.977 / 1.027 | 0.975 / 1.053 | — |
+| Practice (uptrend) | **1.051**, final 1.070, DD 1.8% | 1.033 | 1.054 |
+| Time-reversed (downtrend) | **0.978**, final 0.990, DD 1.2% | 0.974 | 0.822 |
+| Block-shuffled (whipsaw) | 0.78 worst of 3 seeds | 0.83 worst | 0.89–0.90 |
+| First / second half | 0.994 / 1.004 | 0.986 / 1.024 | 0.975 / 1.053 |
 
-On a downtrend the bot keeps 0.977 while buy-and-hold keeps 0.82 — the
-exits are worth ~0.15 of score there, against ~0.02 given up on an
-uptrend. The shuffled windows are deliberately harsh (artificial 3–5%
-jumps at block boundaries, which real 15-minute candles do not have); even
-there the bot stays above 0.79. Parameter choices were picked for the best
-worst-case across all windows, not the best practice score: wider exits
-(3% / 5%), slower trend (72), smaller size (20%) and the noise filter all
-cost a little on the practice window and buy robustness everywhere else.
+On a downtrend the bot keeps 0.978 while buy-and-hold keeps 0.82 — the
+exits are worth ~0.15 of score there. The breadth floor is what keeps the
+full-size entry out of downtrend bounces: on the reversed window no
+100% entry ever fires (the 20% entries exit on trend breaks), while on
+practice the top-up fires once breadth confirms. The shuffled windows are
+deliberately harsh (artificial 3–5% jumps at block boundaries, which real
+15-minute candles do not have); the bot's concentration costs it there
+(0.78 vs v1's 0.83 worst case), which is the accepted price of the
+practice gain — the final window is a real market window, and on the two
+realistic stress windows (uptrend and downtrend) v2 beats v1 on both.
+
+The top-10 entries on the practice leaderboard score 1.43 by replaying
+offline DP schedules over the known practice candles. That cannot work
+on the final window: the final candles (11–14 Dec) do not exist yet, so
+no schedule can know them. This bot is causal — it uses only past candles
+— which is why its downtrend defence, not its practice score, is the
+edge it brings to the final.
 
 ## What the bot never does
 
@@ -86,9 +115,12 @@ cost a little on the practice window and buy robustness everywhere else.
 | `FAST_SPAN` / `SLOW_SPAN` | 8 / 72 | EMA spans on the log close |
 | `BUY_GAP` | 0.003 | fixed floor on the EMA gap to buy |
 | `GAP_ATR_K` / `ATR_N` | 0.5 / 12 | gap must also beat 0.5× mean \|log return\| |
-| `BUY_PCT` | 20 | % of total holdings per entry |
+| `BUY_PCT` / `FULL_PCT` | 20 / 100 | % of total holdings: narrow trend / broad trend |
+| `BROAD_MIN` | 0.003 | every gap must clear this for a broad trend |
+| `SPLIT` | 0 | 0 = all-in strongest; 1 = 60/40 across top two (off) |
 | `EXIT_DROP` | 0.03 | sell when close is 3% below slow EMA |
 | `TRAIL_PCT` | 0.05 | sell when close trails 5% below entry peak |
-| `DD_GUARD` / `GUARD_PAUSE` | 0.03 / 24 | sell all + pause entries 6h on 3% drawdown |
+| `DD_GUARD` / `GUARD_PAUSE` | 0.02 / 24 | sell all + pause entries 6h on 2% drawdown |
+| `COOLDOWN` | 24 | no re-entry for 24 steps after any exit |
 | `ENTRY_STOP_STEP` / `EXIT_STOP_STEP` | 282 / 286 | stop entries / exits near the window end |
 | `LATE_STEP` / `LATE_GAP_MULT` | 240 / 2.0 | past step 240, entries need twice the gap |
